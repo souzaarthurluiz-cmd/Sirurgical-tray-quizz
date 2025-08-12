@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="pt-br">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0ea5e9" />
+    <title>Simulador de Mesa Cirúrgica — Fluxo Único</title>
+    <!-- Tailwind via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React 18 UMD + Babel for in-browser JSX compilation -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  </head>
+  <body class="bg-neutral-100 text-neutral-900">
+    <div id="root"></div>
+
+    <script type="text/babel">
+      const { useEffect, useMemo, useState } = React;
+
+      const QUADRANTS = [
+        { id: "Q1", label: "Q1 – Corte & Dissecção", area: "corte" },
+        { id: "Q2", label: "Q2 – Hemostasia", area: "hemostasia" },
+        { id: "Q3", label: "Q3 – Auxílio", area: "auxilio" },
+        { id: "Q4", label: "Q4 – Síntese & Aspiração", area: "sintese" },
+      ];
+
+      const INSTRUMENTS = [
+        { name: "Cabo de bisturi #3 com lâmina 15", area: "corte", usage: "Incisões delicadas em tecidos finos.", image: "https://upload.wikimedia.org/wikipedia/commons/3/3c/Scalpel_no_15.jpg", credit: "Wikimedia (Scalpel #15)" },
+        { name: "Tesoura Metzenbaum", area: "corte", usage: "Dissecção romba e cortes finos.", image: "https://upload.wikimedia.org/wikipedia/commons/6/6e/Metzenbaum_scissors.jpg", credit: "Wikimedia (Metzenbaum)" },
+        { name: "Tesoura Mayo reta", area: "corte", usage: "Corte de fáscia, suturas, drenos.", image: "https://upload.wikimedia.org/wikipedia/commons/5/58/Mayo_scissors_straight.jpg", credit: "Wikimedia (Mayo)" },
+        { name: "Afastador de Farabeuf", area: "corte", usage: "Afastamento manual superficial.", image: "https://upload.wikimedia.org/wikipedia/commons/1/16/Farabeuf_retractor.jpg", credit: "Wikimedia (Farabeuf)" },
+        { name: "Pinça Halstead (Mosquito)", area: "hemostasia", usage: "Vasos pequenos; hemostasia delicada.", image: "https://upload.wikimedia.org/wikipedia/commons/7/73/Halsted-mosquito-hemostat.jpg", credit: "Wikimedia (Mosquito)" },
+        { name: "Pinça Kelly", area: "hemostasia", usage: "Vasos médios; serrilhado parcial.", image: "https://upload.wikimedia.org/wikipedia/commons/3/3d/Kelly_clamp.jpg", credit: "Wikimedia (Kelly)" },
+        { name: "Pinça Crile", area: "hemostasia", usage: "Hemostasia; serrilhado total.", image: "https://upload.wikimedia.org/wikipedia/commons/8/8f/Crile_hemostat.jpg", credit: "Wikimedia (Crile)" },
+        { name: "Pinça Kocher", area: "hemostasia", usage: "Hemostasia/preensão firme (com dente).", image: "https://upload.wikimedia.org/wikipedia/commons/3/3e/Kocher_forceps.jpg", credit: "Wikimedia (Kocher)" },
+        { name: "Pinça Backhaus (campo)", area: "auxilio", usage: "Fixar campos; tubos ao campo.", image: "https://upload.wikimedia.org/wikipedia/commons/3/36/Backhaus_towel_clamp.jpg", credit: "Wikimedia (Backhaus)" },
+        { name: "Pinça Allis", area: "auxilio", usage: "Preensão de bordas (com dentes).", image: "https://upload.wikimedia.org/wikipedia/commons/0/0d/Allis_tissue_forceps.jpg", credit: "Wikimedia (Allis)" },
+        { name: "Pinça Babcock", area: "auxilio", usage: "Preensão atraumática de vísceras ocas.", image: "https://upload.wikimedia.org/wikipedia/commons/8/83/Babcock_forceps.jpg", credit: "Wikimedia (Babcock)" },
+        { name: "Pinça Foerster (anel)", area: "auxilio", usage: "Preensão de compressas; preparo de campo.", image: "https://upload.wikimedia.org/wikipedia/commons/3/3a/Foerster_sponge_forceps.jpg", credit: "Wikimedia (Foerster)" },
+        { name: "Pinça Anatômica", area: "auxilio", usage: "Preensão atraumática; auxílio em suturas.", image: "https://upload.wikimedia.org/wikipedia/commons/1/1a/Tissue_forceps.jpg", credit: "Wikimedia (Tissue forceps)" },
+        { name: "Pinça Adson com dente", area: "auxilio", usage: "Preensão firme de pele e fáscia.", image: "https://upload.wikimedia.org/wikipedia/commons/9/9d/Adson_forceps.jpg", credit: "Wikimedia (Adson)" },
+        { name: "Porta-agulhas Mayo-Hegar", area: "sintese", usage: "Manuseio de agulhas para suturas.", image: "https://upload.wikimedia.org/wikipedia/commons/5/57/Mayo-Hegar_needle_holder.jpg", credit: "Wikimedia (Mayo-Hegar)" },
+        { name: "Porta-agulhas Halsey", area: "sintese", usage: "Suturas delicadas.", image: "https://upload.wikimedia.org/wikipedia/commons/a/a0/Halsey_needle_holder.jpg", credit: "Wikimedia (Halsey)" },
+        { name: "Aspirador Yankauer", area: "sintese", usage: "Aspiração de secreções/fluídos.", image: "https://upload.wikimedia.org/wikipedia/commons/0/0c/Yankauer_suction_tip.jpg", credit: "Wikimedia (Yankauer)" },
+        { name: "Aspirador Poole", area: "sintese", usage: "Aspiração em cavidades com grande volume.", image: "https://upload.wikimedia.org/wikipedia/commons/4/45/Poole_suction.jpg", credit: "Wikimedia (Poole)" },
+        { name: "Fio de sutura (monofilamento)", area: "sintese", usage: "Síntese de planos.", image: "https://upload.wikimedia.org/wikipedia/commons/0/0a/Surgical_suture_monofilament.jpg", credit: "Wikimedia (Suture)" },
+      ];
+
+      function shuffle(arr){ const a=[...arr]; for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]];} return a; }
+
+      function App(){
+        const [isTouch, setIsTouch] = useState(false);
+        React.useEffect(()=>{ try{ setIsTouch('ontouchstart' in window || navigator.maxTouchPoints>0); }catch{ setIsTouch(false);} },[]);
+
+        const [round, setRound] = useState(1);
+        const [score, setScore] = useState(0);
+        const [step, setStep] = useState(1);
+        const pool = useMemo(()=>shuffle(INSTRUMENTS),[]);
+        const [targetIndex, setTargetIndex] = useState(0);
+        const target = pool[targetIndex % pool.length];
+
+        const imageOptions = useMemo(()=>{
+          const others = shuffle(INSTRUMENTS.filter(i=>i.name!==target.name)).slice(0,3);
+          return shuffle([target, ...others]);
+        },[target]);
+
+        const [selectedInstrument, setSelectedInstrument] = useState(null);
+        const [feedback, setFeedback] = useState(null);
+        const [dragPlacedQuadrant, setDragPlacedQuadrant] = useState(null);
+
+        function nextRound(){ setRound(r=>r+1); setTargetIndex(i=>i+1); setStep(1); setSelectedInstrument(null); setFeedback(null); setDragPlacedQuadrant(null); }
+        function handlePickInstrument(choice){ setSelectedInstrument(choice); if (choice.name===target.name){ setFeedback({ok:true,msg:"Boa! Agora posicione o instrumento no quadrante correto."}); } else { setFeedback({ok:false, msg:`Instrumento incorreto. O correto era: ${target.name}. Mesmo assim, posicione o instrumento certo para aprender a mesa.`}); } setStep(2); }
+        function onDragStart(e){ e.dataTransfer.setData('text/plain', target.name); }
+        function onAllowDrop(e){ e.preventDefault(); }
+        function onDropQuadrant(e, qid){ e.preventDefault(); const name=e.dataTransfer.getData('text/plain'); if(name===target.name){ setDragPlacedQuadrant(qid);} }
+        function tapPlace(q){ setDragPlacedQuadrant(q.id); }
+
+        function validatePlacement(){
+          const correctQuadrant = QUADRANTS.find(qq=>qq.area===target.area);
+          const hitInstrument = selectedInstrument && selectedInstrument.name===target.name;
+          const hitQuadrant = dragPlacedQuadrant===correctQuadrant.id;
+          const baseExplain = `\n\n→ Uso: ${target.usage}\n→ Quadrante clássico: ${correctQuadrant.label}`;
+          if (hitInstrument && hitQuadrant){ setScore(s=>s+2); setFeedback({ok:true, msg:`Perfeito: imagem e quadrante corretos!${baseExplain}`}); }
+          else if (hitInstrument && !hitQuadrant){ setScore(s=>s+1); setFeedback({ok:false, msg:`Quase: instrumento correto, mas quadrante incorreto.${baseExplain}`}); }
+          else if (!hitInstrument && hitQuadrant){ setScore(s=>s+1); setFeedback({ok:false, msg:`Você acertou o quadrante, mas errou o instrumento.${baseExplain}`}); }
+          else { setFeedback({ok:false, msg:`Ambos incorretos.${baseExplain}`}); }
+        }
+
+        return (
+          <div className="min-h-screen w-full bg-neutral-100 text-neutral-900 p-4 md:p-8">
+            <div className="max-w-6xl mx-auto grid gap-4 md:gap-6">
+              <header className="flex items-center justify-between flex-wrap gap-3">
+                <div>
+                  <h1 className="text-2xl md:text-3xl font-bold">Simulador de Mesa Cirúrgica — Fluxo Único</h1>
+                  <p className="text-sm md:text-base text-neutral-600">Rodada {round} • Pontos: {score}</p>
+                </div>
+                <button className="px-4 py-2 rounded-2xl shadow bg-white hover:bg-neutral-50 border border-neutral-200" onClick={nextRound}>Pular / Próxima</button>
+              </header>
+
+              <section className="bg-white rounded-2xl shadow p-4 md:p-6 border border-neutral-200">
+                <h2 className="text-xl md:text-2xl font-semibold">Identifique: <span className="underline decoration-sky-400 decoration-2 underline-offset-4">{target.name}</span></h2>
+                <p className="text-neutral-600 mt-1">Passo {step} de 2 — primeiro escolha a imagem correta; depois, posicione na mesa.</p>
+              </section>
+
+              <section className="bg-white rounded-2xl shadow p-4 md:p-6 border border-neutral-200">
+                <h3 className="font-semibold mb-3">1) Qual imagem corresponde ao instrumento?</h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {imageOptions.map((opt, idx)=>(
+                    <button key={idx} onClick={()=>handlePickInstrument(opt)} className={`group border rounded-xl overflow-hidden bg-neutral-50 hover:bg-neutral-100 transition shadow-sm focus:outline-none focus:ring-2 focus:ring-sky-400 ${selectedInstrument?.name===opt.name?"ring-2 ring-sky-500": ""}`}>
+                      <div className="aspect-square w-full bg-neutral-200">
+                        <img src={opt.image} alt={opt.name} className="w-full h-full object-cover" onError={(e)=>{e.currentTarget.src="https://upload.wikimedia.org/wikipedia/commons/6/65/No-Image-Placeholder.svg";}}/>
+                      </div>
+                      <div className="p-2 text-left">
+                        <p className="text-sm font-medium">{opt.name}</p>
+                        <p className="text-xs text-neutral-500 truncate" title={opt.credit}>Crédito: {opt.credit}</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section className="bg-white rounded-2xl shadow p-4 md:p-6 border border-neutral-200">
+                <h3 className="font-semibold mb-3">2) Posicione na mesa (4 quadrantes clássicos)</h3>
+                <div className="grid md:grid-cols-2 gap-4">
+                  {QUADRANTS.map(q=> (
+                    <div key={q.id} className={`rounded-2xl border-2 border-dashed ${dragPlacedQuadrant===q.id?'border-sky-400':'border-neutral-300'} bg-neutral-50 p-3 min-h-[200px]`} onDrop={(e)=>onDropQuadrant(e,q.id)} onDragOver={onAllowDrop}>
+                      <div className="flex items-center justify-between mb-2">
+                        <h4 className="font-semibold">{q.label}</h4>
+                        {isTouch && <button className="text-xs px-2 py-1 rounded-lg border bg-white" onClick={()=>tapPlace(q)}>Tocar p/ colocar</button>}
+                      </div>
+                      <div className="text-xs text-neutral-500">Solte aqui o instrumento escolhido</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-4">
+                  <h4 className="font-medium mb-2">Instrumento a posicionar</h4>
+                  <div className="flex gap-3 items-center flex-wrap">
+                    <div draggable={!isTouch} onDragStart={onDragStart} className="w-40 border rounded-xl bg-neutral-50 shadow-sm overflow-hidden">
+                      <div className="aspect-square bg-neutral-200">
+                        <img src={target.image} alt={target.name} className="w-full h-full object-cover" onError={(e)=>{e.currentTarget.src="https://upload.wikimedia.org/wikipedia/commons/6/65/No-Image-Placeholder.svg";}}/>
+                      </div>
+                      <div className="p-2">
+                        <p className="text-sm font-medium">{target.name}</p>
+                        <p className="text-[11px] text-neutral-600">Uso: {target.usage}</p>
+                      </div>
+                    </div>
+                    {isTouch && <span className="text-xs text-neutral-600">Dica: em celular, use o botão "Tocar p/ colocar" em um quadrante.</span>}
+                  </div>
+
+                  <div className="mt-3 flex gap-2">
+                    <button onClick={validatePlacement} className="px-3 py-2 rounded-xl border bg-white hover:bg-neutral-50">Validar</button>
+                    <button onClick={nextRound} className="px-3 py-2 rounded-xl border bg-white hover:bg-neutral-50">Próxima rodada</button>
+                  </div>
+                </div>
+              </section>
+
+              {feedback && (
+                <section className={`rounded-2xl p-4 md:p-6 border ${feedback.ok?"bg-green-50 border-green-200":"bg-rose-50 border-rose-200"}`}>
+                  <p className="whitespace-pre-line"><span className="font-semibold">Feedback:</span> {feedback.msg}</p>
+                  <div className="text-xs text-neutral-500 mt-2">Organização clássica: Q1 Corte & Dissecção • Q2 Hemostasia • Q3 Auxílio • Q4 Síntese & Aspiração.</div>
+                </section>
+              )}
+
+              <section className="bg-white rounded-2xl shadow p-4 md:p-6 border border-neutral-200">
+                <h4 className="font-semibold mb-2">Dicas de memorização rápida</h4>
+                <ul className="list-disc pl-5 text-sm text-neutral-700 grid gap-1">
+                  <li><strong>Q1:</strong> bisturi, tesouras, afastadores manuais.</li>
+                  <li><strong>Q2:</strong> mosquitos, Kelly/Crile, Kocher (com dente).</li>
+                  <li><strong>Q3:</strong> pinças de campo, Foerster, anatômica/Adson, Babcock/Allis.</li>
+                  <li><strong>Q4:</strong> porta-agulhas, fios, aspiradores (Yankauer/Poole).</li>
+                </ul>
+              </section>
+            </div>
+          </div>
+        );
+      }
+
+      const root = ReactDOM.createRoot(document.getElementById("root"));
+      root.render(<App />);
+    </script>
+  </body>
+</html>
